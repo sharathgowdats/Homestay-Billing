@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Immanamane Billing</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<style>
+body{font-family:-apple-system,Arial;background:#eef2f3;padding:10px}
+.card{background:#fff;padding:16px;border-radius:16px;max-width:520px;margin:auto}
+input,button{width:100%;padding:10px;margin:6px 0;border-radius:10px;border:1px solid #ccc}
+button{background:#1b5e20;color:#fff;font-weight:bold}
+canvas{width:100%;margin-top:12px}
+.row{display:flex;gap:6px}
+.row input{flex:1}
+.small-btn{width:auto;padding:6px 10px}
+</style>
+</head>
+<body>
+
+<div class="card">
+<h2>🌿 Immanamane Billing</h2>
+
+<input id="guest" placeholder="Guest Name">
+<input id="phone" placeholder="Phone">
+
+<input id="checkin" type="date">
+<input id="checkout" type="date">
+
+<div class="row">
+<input id="adults" type="number" placeholder="Adults">
+<input id="kids" type="number" placeholder="Kids">
+</div>
+
+<input id="tariff" type="number" placeholder="Tariff per person">
+<input id="advance" type="number" placeholder="Advance">
+
+<h4>Extra Orders</h4>
+<div id="extras"></div>
+<button onclick="addExtra()">+ Add Item</button>
+
+<button onclick="generate()">Generate Invoice</button>
+<button onclick="downloadPDF()">Download PDF</button>
+
+<canvas id="c" width="900" height="2600"></canvas>
+</div>
+
+<script>
+let extras=[];
+
+function addExtra(){
+ extras.push({name:"",qty:1,price:0});
+ render();
+}
+
+function removeExtra(i){
+ extras.splice(i,1);
+ render();
+}
+
+function render(){
+ let d=document.getElementById("extras");
+ d.innerHTML="";
+ extras.forEach((e,i)=>{
+  d.innerHTML+=`
+  <div class="row">
+   <input value="${e.name}" placeholder="Item" oninput="extras[${i}].name=this.value">
+   <input type="number" value="${e.qty}" oninput="extras[${i}].qty=+this.value">
+   <input type="number" value="${e.price}" oninput="extras[${i}].price=+this.value">
+   <button class="small-btn" onclick="removeExtra(${i})">✕</button>
+  </div>`;
+ });
+}
+
+function fmt(d){
+ if(!d) return "";
+ let x=new Date(d);
+ return x.getDate().toString().padStart(2,'0')+"/"+(x.getMonth()+1).toString().padStart(2,'0')+"/"+x.getFullYear();
+}
+
+function days(a,b){
+ let d=(new Date(b)-new Date(a))/(1000*60*60*24);
+ return d<=0?1:d;
+}
+
+function generate(){
+
+ let canvas=document.getElementById("c");
+ let ctx=canvas.getContext("2d");
+ ctx.clearRect(0,0,canvas.width,canvas.height);
+
+ ctx.font="15px Arial";
+ ctx.fillStyle="#000";
+
+ let g=guest.value,p=phone.value;
+ let ci=fmt(checkin.value),co=fmt(checkout.value);
+ let d=days(checkin.value,checkout.value);
+
+ let ad=+adults.value||0,k=+kids.value||0,t=+tariff.value||0,adv=+advance.value||0;
+
+ let totalGuests=ad+k;
+ let adult=ad*d*t;
+ let kid=k*d*(t/2);
+ let stay=adult+kid;
+
+ let validExtras=extras.filter(e=>e.name);
+ let ex=0;
+ validExtras.forEach(e=>ex+=e.qty*e.price);
+
+ let grand = stay + ex;
+ let final = grand - adv;
+
+ let invoiceNo = "INV-" + new Date().getTime();
+
+ let y=100;
+
+ function section(title,draw){
+  let startY=y;
+
+  ctx.fillStyle="#1b5e20";
+  ctx.fillRect(20,y,860,30);
+  ctx.fillStyle="#fff";
+  ctx.fillText(title,30,y+20);
+
+  y+=45; // increased spacing after header
+
+  ctx.fillStyle="#000";
+
+  let contentStart=y;
+  draw();
+  let contentEnd=y;
+
+  ctx.strokeRect(20,startY+30,860,(contentEnd-contentStart)+25);
+
+  y+=35;
+ }
+
+ // Header
+ ctx.fillStyle="#1b5e20";
+ ctx.fillRect(0,0,900,70);
+ ctx.fillStyle="#fff";
+ ctx.font="bold 22px Arial";
+ ctx.fillText("IMMANAMANE HOMESTAY",200,40);
+
+ ctx.font="14px Arial";
+ ctx.fillText("Invoice No: "+invoiceNo,40,65);
+
+ ctx.font="15px Arial";
+ ctx.fillStyle="#000";
+
+ section("Homestay Details",()=>{
+  ctx.fillText("Immanamane Homestay",40,y); y+=25;
+  ctx.fillText("Chikmagalur, Karnataka",40,y); y+=25;
+  ctx.fillText("📞 +919901633085 | +917259654097",40,y); y+=25;
+ });
+
+ section("Guest Details",()=>{
+  ctx.fillText("Name: "+g,40,y);
+  ctx.fillText("Phone: "+p,400,y); y+=25;
+
+  ctx.fillText("Check-in: "+ci,40,y);
+  ctx.fillText("Check-out: "+co,400,y); y+=25;
+
+  ctx.fillText("Days: "+d,40,y); y+=25;
+
+  ctx.fillText("Total Guests: "+totalGuests+" ("+ad+" adults + "+k+" kids)",40,y); y+=25;
+ });
+
+ section("Stay Calculation",()=>{
+  ctx.fillText(`Adults: ${ad} × ${d} × ${t} = ₹${adult}`,40,y); y+=25;
+  ctx.fillText(`Kids: ${k} × ${d} × ${t/2} = ₹${kid}`,40,y); y+=25;
+  ctx.fillText("Stay Total: ₹"+stay,40,y); y+=25;
+ });
+
+ section("Extra Orders",()=>{
+  ctx.fillText("Item",40,y);
+  ctx.fillText("Qty",350,y);
+  ctx.fillText("Price",450,y);
+  ctx.fillText("Total",600,y);
+  y+=20;
+
+  validExtras.forEach(e=>{
+    let tot=e.qty*e.price;
+    ctx.fillText(e.name,40,y);
+    ctx.fillText(e.qty,350,y);
+    ctx.fillText(e.price,450,y);
+    ctx.fillText(tot,600,y);
+    y+=22;
+  });
+
+  ctx.fillText("Extras Total: ₹"+ex,40,y+10);
+  y+=30;
+ });
+
+ section("Billing Summary",()=>{
+  ctx.fillText("Stay: ₹"+stay,40,y); y+=25;
+  ctx.fillText("Extras: ₹"+ex,40,y); y+=25;
+  ctx.fillText("Grand Total: ₹"+grand,40,y); y+=25;
+  ctx.fillText("Advance: ₹"+adv,40,y); y+=25;
+  ctx.fillText("Final Balance: ₹"+final,40,y); y+=25;
+
+  let qr=new Image();
+  qr.crossOrigin="anonymous";
+  qr.src="https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=upi://pay?pa=brundar.patil-1@okhdfcbank&am="+final;
+
+  qr.onload=function(){
+    ctx.drawImage(qr,650,y-110,120,120);
+  };
+ });
+
+ ctx.fillText("Thank you for choosing Immanamane Homestay!",150,y+20);
+}
+
+async function downloadPDF(){
+ const { jsPDF } = window.jspdf;
+ let canvas=document.getElementById("c");
+
+ await new Promise(r=>setTimeout(r,500));
+
+ let imgData=canvas.toDataURL("image/png");
+
+ let pdf=new jsPDF("p","mm","a4");
+ let width=210;
+ let height=(canvas.height * width)/canvas.width;
+
+ pdf.addImage(imgData,'PNG',0,0,width,height);
+ pdf.save("invoice.pdf");
+}
+</script>
+
+</body>
+</html>
